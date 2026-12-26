@@ -1,11 +1,12 @@
 import express from "express";
 import pool from "./config/database.js";
 import  userRouter  from "./routes/user.routes.js";
-import { Pool } from "pg";
+import cookieParser from "cookie-parser";
 
 const app = express();
 
 app.use(express.json());
+app.use(cookieParser())
 
 app.get("/health/db", async (req, res) => {
   try {
