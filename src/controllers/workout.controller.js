@@ -8,7 +8,6 @@ const workoutSchema = z.object({
   comment: z.string().trim().max(255).optional().nullable(),
 });
 
-
 const addWorkout = async (req, res) => {
   const result = workoutSchema.safeParse(req.body);
   const userId = req.user?.id;
@@ -58,10 +57,10 @@ const addWorkout = async (req, res) => {
 const updateWorkout = async (req, res) => {
   const result = workoutSchema.partial().safeParse(req.body);
   const userId = req.user?.id;
-  
-  const idCheck = z.coerce.number().int().positive().safeParse(req.params.id)
-  if(!idCheck.success) {
-    return res.status(400).json({ message: "Invalid workout ID"})
+
+  const idCheck = z.coerce.number().int().positive().safeParse(req.params.id);
+  if (!idCheck.success) {
+    return res.status(400).json({ message: "Invalid workout ID" });
   }
   const workoutId = idCheck.data;
   if (!result.success) {
@@ -80,11 +79,9 @@ const updateWorkout = async (req, res) => {
     });
   }
 
-  
   const values = [...Object.values(updates), workoutId, userId];
   const setClause = keys.map((key, index) => `${key} = $${index + 1}`);
   try {
-   
     const { rows, rowCount } = await pool.query(
       `UPDATE workout_plan AS wp
       SET ${setClause.join(", ")}
@@ -107,11 +104,72 @@ const updateWorkout = async (req, res) => {
       workout: rows[0],
     });
   } catch (error) {
-    
     console.error("Error while updating workout: ", error);
     return res.status(500).json({
       message: "Internal server error",
     });
   }
 };
-export { addWorkout, updateWorkout };
+
+const deleteWorkout = async (req, res) => {
+  const idCheck = z.coerce.number().int().safeParse(req.params.id);
+  if (!idCheck.success) {
+    return res.status(400).json({
+      message: "Invalid workout ID",
+    });
+  }
+  const workoutId = idCheck.data;
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+    const { rowCount } = await client.query(
+      "DELETE FROM users_workout_plan_table WHERE user_id = $1 AND workout_id = $2;",
+      [req.user?.id, workoutId],
+    );
+    if (rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({
+        message: "No workout found of this workoutID",
+      });
+    }
+    await client.query(`DELETE FROM workout_plan WHERE id = $1`, [workoutId]);
+    await client.query("COMMIT");
+    return res.status(200).json({
+      message: "Workout deleted successfully",
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Error while deleting the workout plan: ", error);
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  } finally {
+    client.release();
+  }
+};
+
+const listWorkout = async (req, res) => {
+  const userId = req.user?.id;
+  try {
+    const { rows } = await pool.query(
+      `SELECT wp.id, wp.workout_name, wp.schedule_workout, wp.is_pending, wp.comment, wp.created_at FROM workout_plan AS wp 
+    JOIN users_workout_plan_table AS uwp ON uwp.workout_id = wp.id
+    WHERE uwp.user_id = $1
+    ORDER BY wp.created_at DESC
+    ;`,
+      [userId],
+    );
+
+    return res.status(200).json({
+      message: "Workout_plan fetched successfully",
+      data: rows,
+    });
+  } catch (error) {
+    console.error("Error while fetching workout: ", error);
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+};
+export { addWorkout, updateWorkout, deleteWorkout, listWorkout };
