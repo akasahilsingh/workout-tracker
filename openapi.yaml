@@ -1,0 +1,86 @@
+openapi: 3.0.3
+info:
+  title: Workout Tracker API
+  version: 1.0.0
+  description: API for creating, scheduling, updating, and reporting workouts.
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    WorkoutInput:
+      type: object
+      required:
+        - workout_name
+        - is_pending
+      properties:
+        workout_name:
+          type: string
+          example: Upper Body Strength
+        schedule_workout:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-12-30T09:00:00Z"
+        is_pending:
+          type: string
+          enum: [scheduled, skipped, completed, cancelled]
+          example: scheduled
+        comment:
+          type: string
+          nullable: true
+          example: Focus on progressive overload
+
+security:
+  - bearerAuth: []
+
+paths:
+  /workouts:
+    get:
+      summary: List all workouts for the logged-in user
+      tags: [Workouts]
+      responses:
+        '200':
+          description: List of workouts fetched successfully
+        '401':
+          description: Unauthorized (missing or invalid JWT)
+
+    post:
+      summary: Create a new workout
+      tags: [Workouts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkoutInput'
+      responses:
+        '201':
+          description: Workout added successfully
+        '400':
+          description: Invalid workout data
+
+  /workouts/{id}:
+    delete:
+      summary: Delete a workout by ID
+      tags: [Workouts]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+          example: 156
+      responses:
+        '200':
+          description: Workout deleted successfully
+        '404':
+          description: Workout not found or unauthorized
