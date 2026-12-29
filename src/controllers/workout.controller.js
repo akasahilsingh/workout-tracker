@@ -8,6 +8,7 @@ const workoutSchema = z.object({
   comment: z.string().trim().max(255).optional().nullable(),
 });
 
+
 const addWorkout = async (req, res) => {
   const result = workoutSchema.safeParse(req.body);
   const userId = req.user?.id;
@@ -24,7 +25,7 @@ const addWorkout = async (req, res) => {
 
   try {
     await client.query("BEGIN");
-    const { rows } = await pool.query(
+    const { rows } = await client.query(
       `
     INSERT INTO workout_plan (workout_name, schedule_workout, is_pending, comment)
     VALUES ($1, $2, $3, $4) RETURNING *`,
@@ -54,4 +55,63 @@ const addWorkout = async (req, res) => {
   }
 };
 
-export { addWorkout };
+const updateWorkout = async (req, res) => {
+  const result = workoutSchema.partial().safeParse(req.body);
+  const userId = req.user?.id;
+  
+  const idCheck = z.coerce.number().int().positive().safeParse(req.params.id)
+  if(!idCheck.success) {
+    return res.status(400).json({ message: "Invalid workout ID"})
+  }
+  const workoutId = idCheck.data;
+  if (!result.success) {
+    return res.status(400).json({
+      message: "Invalid inputs",
+      error: result.error.flatten().fieldErrors,
+    });
+  }
+
+  const updates = result.data;
+  const keys = Object.keys(updates);
+
+  if (keys.length === 0) {
+    return res.status(400).json({
+      message: "No fields provided to update",
+    });
+  }
+
+  
+  const values = [...Object.values(updates), workoutId, userId];
+  const setClause = keys.map((key, index) => `${key} = $${index + 1}`);
+  try {
+   
+    const { rows, rowCount } = await pool.query(
+      `UPDATE workout_plan AS wp
+      SET ${setClause.join(", ")}
+      FROM users_workout_plan_table AS uwp
+      WHERE wp.id = uwp.workout_id
+        AND wp.id = $${keys.length + 1}
+        AND uwp.user_id = $${keys.length + 2}
+      RETURNING wp.*`,
+      values,
+    );
+
+    if (rowCount === 0) {
+      return res.status(404).json({
+        message: "Workout not found or you do not have permission to edit it",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Workout updated successfully",
+      workout: rows[0],
+    });
+  } catch (error) {
+    
+    console.error("Error while updating workout: ", error);
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+};
+export { addWorkout, updateWorkout };
